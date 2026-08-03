@@ -1,8 +1,8 @@
 {
   "swagger": "2.0",
   "info": {
-    "title": "Data Conversion",
-    "description": "A utility connector for data conversion operations. Convert CSV to JSON, JSON to CSV, and parse XLSX files.",
+    "title": "Data Utilities",
+    "description": "A comprehensive utility connector for data conversion and JSON/array manipulation in Power Automate. Convert CSV/JSON/XLSX formats, manipulate arrays, flatten objects, and transform data.",
     "version": "1.0.0",
     "contact": {
       "name": "Matt Berg"
@@ -395,6 +395,392 @@
                   "format": "int32",
                   "x-ms-summary": "Row Count",
                   "description": "The number of data rows in the CSV."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/union": {
+      "post": {
+        "operationId": "UnionArrays",
+        "summary": "Union arrays",
+        "description": "Takes multiple arrays and unions them into a single flat array. Each array can contain complex objects of any structure.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["arrays"],
+              "properties": {
+                "arrays": {
+                  "type": "array",
+                  "x-ms-summary": "Arrays",
+                  "description": "An array containing the arrays to union.",
+                  "items": {
+                    "type": "array",
+                    "x-ms-summary": "Array",
+                    "description": "An individual array to include in the union.",
+                    "items": {}
+                  },
+                  "x-ms-visibility": "important"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The unioned array result.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "array",
+                  "x-ms-summary": "Result",
+                  "description": "The unified array containing all elements from the input arrays.",
+                  "items": {}
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "x-ms-summary": "Count",
+                  "description": "The total number of elements in the unified array."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flatten": {
+      "post": {
+        "operationId": "FlattenJson",
+        "summary": "Flatten JSON object",
+        "description": "Flattens a nested JSON object into a single-level object with dot-notation keys.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["object"],
+              "properties": {
+                "object": {
+                  "type": "object",
+                  "x-ms-summary": "Object",
+                  "description": "The nested JSON object to flatten.",
+                  "x-ms-visibility": "important"
+                },
+                "separator": {
+                  "type": "string",
+                  "x-ms-summary": "Separator",
+                  "description": "The separator to use between key segments. Defaults to '.'.",
+                  "default": ".",
+                  "x-ms-visibility": "advanced"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The flattened object.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "object",
+                  "x-ms-summary": "Result",
+                  "description": "The flattened object with dot-notation keys."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pick": {
+      "post": {
+        "operationId": "PickProperties",
+        "summary": "Pick properties from object",
+        "description": "Creates a new object containing only the specified properties from the source object.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["object", "properties"],
+              "properties": {
+                "object": {
+                  "type": "object",
+                  "x-ms-summary": "Object",
+                  "description": "The source JSON object.",
+                  "x-ms-visibility": "important"
+                },
+                "properties": {
+                  "type": "array",
+                  "x-ms-summary": "Properties",
+                  "description": "The property names to keep.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "x-ms-visibility": "important"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The filtered object.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "object",
+                  "x-ms-summary": "Result",
+                  "description": "The object containing only the specified properties."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/omit": {
+      "post": {
+        "operationId": "OmitProperties",
+        "summary": "Omit properties from object",
+        "description": "Creates a new object with the specified properties removed from the source object.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["object", "properties"],
+              "properties": {
+                "object": {
+                  "type": "object",
+                  "x-ms-summary": "Object",
+                  "description": "The source JSON object.",
+                  "x-ms-visibility": "important"
+                },
+                "properties": {
+                  "type": "array",
+                  "x-ms-summary": "Properties",
+                  "description": "The property names to remove.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "x-ms-visibility": "important"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The filtered object.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "object",
+                  "x-ms-summary": "Result",
+                  "description": "The object with the specified properties removed."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/merge": {
+      "post": {
+        "operationId": "DeepMerge",
+        "summary": "Deep merge objects",
+        "description": "Recursively merges two JSON objects. Properties from the second object override those in the first. Nested objects are merged recursively.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["target", "source"],
+              "properties": {
+                "target": {
+                  "type": "object",
+                  "x-ms-summary": "Target",
+                  "description": "The base object to merge into.",
+                  "x-ms-visibility": "important"
+                },
+                "source": {
+                  "type": "object",
+                  "x-ms-summary": "Source",
+                  "description": "The object whose properties override the target.",
+                  "x-ms-visibility": "important"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The merged object.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "object",
+                  "x-ms-summary": "Result",
+                  "description": "The recursively merged object."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/querystring": {
+      "post": {
+        "operationId": "JsonToQueryString",
+        "summary": "Convert JSON to query string",
+        "description": "Converts a flat JSON object into a URL-encoded query string.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["object"],
+              "properties": {
+                "object": {
+                  "type": "object",
+                  "x-ms-summary": "Object",
+                  "description": "The JSON object to convert to a query string.",
+                  "x-ms-visibility": "important"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The query string result.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "string",
+                  "x-ms-summary": "Query String",
+                  "description": "The URL-encoded query string."
                 }
               }
             }

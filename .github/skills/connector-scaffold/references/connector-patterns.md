@@ -116,7 +116,7 @@
         }
       }
     },
-    "iconBrandColor": "#007ee5",
+    "iconBrandColor": "#c0c0c0",
     "capabilities": [],
     "policyTemplateInstances": []
   }

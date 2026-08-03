@@ -14,6 +14,18 @@ public class Script : ScriptBase
                 return await HandleXlsxToJson().ConfigureAwait(false);
             case "XlsxToCsv":
                 return await HandleXlsxToCsv().ConfigureAwait(false);
+            case "UnionArrays":
+                return await HandleUnionArrays().ConfigureAwait(false);
+            case "FlattenJson":
+                return await HandleFlattenJson().ConfigureAwait(false);
+            case "PickProperties":
+                return await HandlePickProperties().ConfigureAwait(false);
+            case "OmitProperties":
+                return await HandleOmitProperties().ConfigureAwait(false);
+            case "DeepMerge":
+                return await HandleDeepMerge().ConfigureAwait(false);
+            case "JsonToQueryString":
+                return await HandleJsonToQueryString().ConfigureAwait(false);
             default:
                 return ErrorResponse($"Unknown operation: {this.Context.OperationId}");
         }
@@ -590,4 +602,229 @@ public class Script : ScriptBase
             ["rowCount"] = rowCount
         });
     }
-}
+
+    // --- UnionArrays ---
+
+    private async Task<HttpResponseMessage> HandleUnionArrays()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var arrays = body["arrays"] as JArray;
+        var result = new JArray();
+
+        if (arrays != null)
+        {
+            foreach (var item in arrays)
+            {
+                if (item is JArray innerArray)
+                {
+                    foreach (var element in innerArray)
+                    {
+                        result.Add(element.DeepClone());
+                    }
+                }
+            }
+        }
+
+        return OkResponse(new JObject
+        {
+            ["result"] = result,
+            ["count"] = result.Count
+        });
+    }
+
+    // --- FlattenJson ---
+
+    private async Task<HttpResponseMessage> HandleFlattenJson()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var obj = body["object"] as JObject;
+        if (obj == null) return ErrorResponse("'object' property is required and must be a JSON object.");
+
+        var separator = (string)body["separator"] ?? ".";
+        var flattened = new JObject();
+        FlattenObject(obj, "", separator, flattened);
+
+        return OkResponse(new JObject
+        {
+            ["result"] = flattened
+        });
+    }
+
+    private void FlattenObject(JToken token, string prefix, string separator, JObject result)
+    {
+        if (token is JObject obj)
+        {
+            foreach (var property in obj.Properties())
+            {
+                var key = string.IsNullOrEmpty(prefix)
+                    ? property.Name
+                    : prefix + separator + property.Name;
+                FlattenObject(property.Value, key, separator, result);
+            }
+        }
+        else if (token is JArray array)
+        {
+            for (int i = 0; i < array.Count; i++)
+            {
+                var key = string.IsNullOrEmpty(prefix)
+                    ? i.ToString()
+                    : prefix + separator + i.ToString();
+                FlattenObject(array[i], key, separator, result);
+            }
+        }
+        else
+        {
+            result[prefix] = token.DeepClone();
+        }
+    }
+
+    // --- PickProperties ---
+
+    private async Task<HttpResponseMessage> HandlePickProperties()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var obj = body["object"] as JObject;
+        var props = body["properties"] as JArray;
+
+        if (obj == null || props == null)
+            return ErrorResponse("'object' and 'properties' are both required.");
+
+        var result = new JObject();
+        foreach (var prop in props)
+        {
+            var name = prop.Value<string>();
+            if (name != null && obj[name] != null)
+            {
+                result[name] = obj[name].DeepClone();
+            }
+        }
+
+        return OkResponse(new JObject
+        {
+            ["result"] = result
+        });
+    }
+
+    // --- OmitProperties ---
+
+    private async Task<HttpResponseMessage> HandleOmitProperties()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var obj = body["object"] as JObject;
+        var props = body["properties"] as JArray;
+
+        if (obj == null || props == null)
+            return ErrorResponse("'object' and 'properties' are both required.");
+
+        var omitSet = new HashSet<string>();
+        foreach (var prop in props)
+        {
+            var name = prop.Value<string>();
+            if (name != null) omitSet.Add(name);
+        }
+
+        var result = new JObject();
+        foreach (var property in obj.Properties())
+        {
+            if (!omitSet.Contains(property.Name))
+            {
+                result[property.Name] = property.Value.DeepClone();
+            }
+        }
+
+        return OkResponse(new JObject
+        {
+            ["result"] = result
+        });
+    }
+
+    // --- DeepMerge ---
+
+    private async Task<HttpResponseMessage> HandleDeepMerge()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var target = body["target"] as JObject;
+        var source = body["source"] as JObject;
+
+        if (target == null || source == null)
+            return ErrorResponse("'target' and 'source' are both required and must be JSON objects.");
+
+        var merged = (JObject)target.DeepClone();
+        MergeInto(merged, source);
+
+        return OkResponse(new JObject
+        {
+            ["result"] = merged
+        });
+    }
+
+    private void MergeInto(JObject target, JObject source)
+    {
+        foreach (var property in source.Properties())
+        {
+            var targetProp = target[property.Name];
+
+            if (targetProp is JObject targetObj && property.Value is JObject sourceObj)
+            {
+                MergeInto(targetObj, sourceObj);
+            }
+            else
+            {
+                target[property.Name] = property.Value.DeepClone();
+            }
+        }
+    }
+
+    // --- JsonToQueryString ---
+
+    private async Task<HttpResponseMessage> HandleJsonToQueryString()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var obj = body["object"] as JObject;
+        if (obj == null) return ErrorResponse("'object' property is required and must be a JSON object.");
+
+        var parts = new List<string>();
+        foreach (var property in obj.Properties())
+        {
+            var key = Uri.EscapeDataString(property.Name);
+            var value = property.Value.Type == JTokenType.Null
+                ? ""
+                : Uri.EscapeDataString(property.Value.ToString());
+            parts.Add($"{key}={value}");
+        }
+
+        return OkResponse(new JObject
+        {
+            ["result"] = string.Join("&", parts)
+        });
+    }
