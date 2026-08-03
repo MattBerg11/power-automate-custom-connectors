@@ -1,0 +1,593 @@
+public class Script : ScriptBase
+{
+    public override async Task<HttpResponseMessage> ExecuteAsync()
+    {
+        switch (this.Context.OperationId)
+        {
+            case "CsvToJson":
+                return await HandleCsvToJson().ConfigureAwait(false);
+            case "JsonToCsv":
+                return await HandleJsonToCsv().ConfigureAwait(false);
+            case "ParseCsvRow":
+                return await HandleParseCsvRow().ConfigureAwait(false);
+            case "XlsxToJson":
+                return await HandleXlsxToJson().ConfigureAwait(false);
+            case "XlsxToCsv":
+                return await HandleXlsxToCsv().ConfigureAwait(false);
+            default:
+                return ErrorResponse($"Unknown operation: {this.Context.OperationId}");
+        }
+    }
+
+    private async Task<JObject> ReadBody()
+    {
+        var contentAsString = await this.Context.Request.Content
+            .ReadAsStringAsync()
+            .ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(contentAsString))
+        {
+            return null;
+        }
+
+        return JObject.Parse(contentAsString);
+    }
+
+    private HttpResponseMessage ErrorResponse(string message)
+    {
+        return new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = CreateJsonContent(new JObject
+            {
+                ["error"] = message
+            }.ToString())
+        };
+    }
+
+    private HttpResponseMessage OkResponse(JObject responseBody)
+    {
+        return new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = CreateJsonContent(responseBody.ToString())
+        };
+    }
+
+    // --- CSV Parsing Helpers ---
+
+    private List<string> ParseCsvLine(string line, char delimiter)
+    {
+        var fields = new List<string>();
+        bool inQuotes = false;
+        var current = new System.Text.StringBuilder();
+
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+
+            if (inQuotes)
+            {
+                if (c == '"')
+                {
+                    if (i + 1 < line.Length && line[i + 1] == '"')
+                    {
+                        current.Append('"');
+                        i++;
+                    }
+                    else
+                    {
+                        inQuotes = false;
+                    }
+                }
+                else
+                {
+                    current.Append(c);
+                }
+            }
+            else
+            {
+                if (c == '"')
+                {
+                    inQuotes = true;
+                }
+                else if (c == delimiter)
+                {
+                    fields.Add(current.ToString());
+                    current.Clear();
+                }
+                else
+                {
+                    current.Append(c);
+                }
+            }
+        }
+
+        fields.Add(current.ToString());
+        return fields;
+    }
+
+    private string EscapeCsvField(string field, char delimiter)
+    {
+        if (field == null) return "";
+        if (field.Contains(delimiter.ToString()) || field.Contains("\"") || field.Contains("\n") || field.Contains("\r"))
+        {
+            return "\"" + field.Replace("\"", "\"\"") + "\"";
+        }
+        return field;
+    }
+
+    private string[] SplitCsvLines(string csv)
+    {
+        var lines = new List<string>();
+        bool inQuotes = false;
+        var current = new System.Text.StringBuilder();
+
+        for (int i = 0; i < csv.Length; i++)
+        {
+            char c = csv[i];
+
+            if (c == '"')
+            {
+                inQuotes = !inQuotes;
+                current.Append(c);
+            }
+            else if ((c == '\r' || c == '\n') && !inQuotes)
+            {
+                if (current.Length > 0)
+                {
+                    lines.Add(current.ToString());
+                    current.Clear();
+                }
+                if (c == '\r' && i + 1 < csv.Length && csv[i + 1] == '\n')
+                {
+                    i++;
+                }
+            }
+            else
+            {
+                current.Append(c);
+            }
+        }
+
+        if (current.Length > 0)
+        {
+            lines.Add(current.ToString());
+        }
+
+        return lines.ToArray();
+    }
+
+    // --- CsvToJson ---
+
+    private async Task<HttpResponseMessage> HandleCsvToJson()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var csv = (string)body["csv"];
+        if (string.IsNullOrEmpty(csv)) return ErrorResponse("'csv' is required.");
+
+        var delimiter = ((string)body["delimiter"] ?? ",")[0];
+        var hasHeaders = body["hasHeaders"]?.Value<bool>() ?? true;
+
+        var lines = SplitCsvLines(csv);
+        if (lines.Length == 0) return ErrorResponse("CSV content is empty.");
+
+        var result = new JArray();
+        string[] headers = null;
+
+        int startIndex = 0;
+        if (hasHeaders)
+        {
+            headers = ParseCsvLine(lines[0], delimiter).ToArray();
+            startIndex = 1;
+        }
+
+        for (int i = startIndex; i < lines.Length; i++)
+        {
+            var fields = ParseCsvLine(lines[i], delimiter);
+
+            if (hasHeaders && headers != null)
+            {
+                var obj = new JObject();
+                for (int j = 0; j < headers.Length && j < fields.Count; j++)
+                {
+                    obj[headers[j]] = fields[j];
+                }
+                result.Add(obj);
+            }
+            else
+            {
+                var arr = new JArray();
+                foreach (var field in fields) arr.Add(field);
+                result.Add(arr);
+            }
+        }
+
+        return OkResponse(new JObject
+        {
+            ["result"] = result,
+            ["count"] = result.Count
+        });
+    }
+
+    // --- JsonToCsv ---
+
+    private async Task<HttpResponseMessage> HandleJsonToCsv()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var data = body["data"] as JArray;
+        if (data == null || data.Count == 0) return ErrorResponse("'data' is required and must be a non-empty array.");
+
+        var delimiter = ((string)body["delimiter"] ?? ",")[0];
+        var includeHeaders = body["includeHeaders"]?.Value<bool>() ?? true;
+
+        // Collect all unique property names across all objects
+        var allKeys = new List<string>();
+        var keySet = new HashSet<string>();
+        foreach (var item in data)
+        {
+            if (item is JObject obj)
+            {
+                foreach (var prop in obj.Properties())
+                {
+                    if (keySet.Add(prop.Name))
+                    {
+                        allKeys.Add(prop.Name);
+                    }
+                }
+            }
+        }
+
+        var sb = new System.Text.StringBuilder();
+
+        if (includeHeaders && allKeys.Count > 0)
+        {
+            sb.AppendLine(string.Join(delimiter.ToString(),
+                allKeys.Select(k => EscapeCsvField(k, delimiter))));
+        }
+
+        int rowCount = 0;
+        foreach (var item in data)
+        {
+            if (item is JObject obj)
+            {
+                var values = allKeys.Select(k =>
+                {
+                    var val = obj[k];
+                    return val == null || val.Type == JTokenType.Null
+                        ? ""
+                        : val.ToString();
+                });
+                sb.AppendLine(string.Join(delimiter.ToString(),
+                    values.Select(v => EscapeCsvField(v, delimiter))));
+                rowCount++;
+            }
+        }
+
+        return OkResponse(new JObject
+        {
+            ["result"] = sb.ToString().TrimEnd(),
+            ["rowCount"] = rowCount
+        });
+    }
+
+    // --- ParseCsvRow ---
+
+    private async Task<HttpResponseMessage> HandleParseCsvRow()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var row = (string)body["row"];
+        if (row == null) return ErrorResponse("'row' is required.");
+
+        var delimiter = ((string)body["delimiter"] ?? ",")[0];
+        var fields = ParseCsvLine(row, delimiter);
+
+        var values = new JArray();
+        foreach (var field in fields) values.Add(field);
+
+        return OkResponse(new JObject
+        {
+            ["values"] = values,
+            ["count"] = values.Count
+        });
+    }
+
+    // --- XLSX Parsing Helpers ---
+
+    private List<List<string>> ParseXlsxSheet(byte[] fileBytes, string sheetName, out string parsedSheetName)
+    {
+        parsedSheetName = null;
+        var rows = new List<List<string>>();
+
+        using (var stream = new System.IO.MemoryStream(fileBytes))
+        using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read))
+        {
+            // Parse shared strings
+            var sharedStrings = new List<string>();
+            var sst = archive.GetEntry("xl/sharedStrings.xml");
+            if (sst != null)
+            {
+                using (var sstStream = sst.Open())
+                {
+                    var sstDoc = System.Xml.Linq.XDocument.Load(sstStream);
+                    var ns = sstDoc.Root.Name.Namespace;
+                    foreach (var si in sstDoc.Descendants(ns + "si"))
+                    {
+                        sharedStrings.Add(si.Value);
+                    }
+                }
+            }
+
+            // Find the sheet
+            string sheetPath = null;
+            var wbEntry = archive.GetEntry("xl/workbook.xml");
+            if (wbEntry != null)
+            {
+                using (var wbStream = wbEntry.Open())
+                {
+                    var wbDoc = System.Xml.Linq.XDocument.Load(wbStream);
+                    var ns = wbDoc.Root.Name.Namespace;
+                    var sheets = wbDoc.Descendants(ns + "sheet").ToList();
+
+                    System.Xml.Linq.XElement targetSheet = null;
+                    if (!string.IsNullOrEmpty(sheetName))
+                    {
+                        targetSheet = sheets.FirstOrDefault(s =>
+                            string.Equals((string)s.Attribute("name"), sheetName, StringComparison.OrdinalIgnoreCase));
+                    }
+
+                    if (targetSheet == null)
+                    {
+                        targetSheet = sheets.FirstOrDefault();
+                    }
+
+                    if (targetSheet != null)
+                    {
+                        parsedSheetName = (string)targetSheet.Attribute("name");
+                        var rNs = System.Xml.Linq.XNamespace.Get("http://schemas.openxmlformats.org/officeDocument/2006/relationships");
+                        var rId = (string)targetSheet.Attribute(rNs + "id");
+
+                        // Resolve sheet path from relationships
+                        var relsEntry = archive.GetEntry("xl/_rels/workbook.xml.rels");
+                        if (relsEntry != null)
+                        {
+                            using (var relsStream = relsEntry.Open())
+                            {
+                                var relsDoc = System.Xml.Linq.XDocument.Load(relsStream);
+                                var rel = relsDoc.Descendants().FirstOrDefault(e =>
+                                    (string)e.Attribute("Id") == rId);
+                                if (rel != null)
+                                {
+                                    sheetPath = "xl/" + (string)rel.Attribute("Target");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (sheetPath == null)
+            {
+                sheetPath = "xl/worksheets/sheet1.xml";
+                parsedSheetName = parsedSheetName ?? "Sheet1";
+            }
+
+            var sheetEntry = archive.GetEntry(sheetPath);
+            if (sheetEntry == null) return rows;
+
+            using (var sheetStream = sheetEntry.Open())
+            {
+                var sheetDoc = System.Xml.Linq.XDocument.Load(sheetStream);
+                var ns = sheetDoc.Root.Name.Namespace;
+
+                foreach (var row in sheetDoc.Descendants(ns + "row"))
+                {
+                    var cells = row.Elements(ns + "c").ToList();
+                    if (cells.Count == 0) continue;
+
+                    // Determine column count from cell references
+                    var rowValues = new List<string>();
+                    foreach (var cell in cells)
+                    {
+                        var cellRef = (string)cell.Attribute("r");
+                        var colIndex = CellRefToColumnIndex(cellRef);
+
+                        // Pad with empty strings if there are gaps
+                        while (rowValues.Count <= colIndex)
+                        {
+                            rowValues.Add("");
+                        }
+
+                        var type = (string)cell.Attribute("t");
+                        var valueEl = cell.Element(ns + "v");
+                        string cellValue = "";
+
+                        if (valueEl != null)
+                        {
+                            if (type == "s")
+                            {
+                                int idx = int.Parse(valueEl.Value);
+                                cellValue = idx < sharedStrings.Count ? sharedStrings[idx] : "";
+                            }
+                            else
+                            {
+                                cellValue = valueEl.Value;
+                            }
+                        }
+                        else
+                        {
+                            var inlineStr = cell.Element(ns + "is");
+                            if (inlineStr != null)
+                            {
+                                cellValue = inlineStr.Value;
+                            }
+                        }
+
+                        rowValues[colIndex] = cellValue;
+                    }
+
+                    rows.Add(rowValues);
+                }
+            }
+        }
+
+        return rows;
+    }
+
+    private int CellRefToColumnIndex(string cellRef)
+    {
+        int col = 0;
+        foreach (char c in cellRef)
+        {
+            if (char.IsLetter(c))
+            {
+                col = col * 26 + (char.ToUpper(c) - 'A' + 1);
+            }
+            else
+            {
+                break;
+            }
+        }
+        return col - 1;
+    }
+
+    // --- XlsxToJson ---
+
+    private async Task<HttpResponseMessage> HandleXlsxToJson()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var fileContent = (string)body["fileContent"];
+        if (string.IsNullOrEmpty(fileContent)) return ErrorResponse("'fileContent' is required.");
+
+        var sheetName = (string)body["sheetName"];
+
+        byte[] fileBytes;
+        try
+        {
+            fileBytes = Convert.FromBase64String(fileContent);
+        }
+        catch (FormatException)
+        {
+            return ErrorResponse("'fileContent' must be valid base64.");
+        }
+
+        string parsedSheetName;
+        List<List<string>> rows;
+        try
+        {
+            rows = ParseXlsxSheet(fileBytes, sheetName, out parsedSheetName);
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse($"Failed to parse XLSX file: {ex.Message}");
+        }
+
+        if (rows.Count == 0)
+        {
+            return OkResponse(new JObject
+            {
+                ["result"] = new JArray(),
+                ["sheetName"] = parsedSheetName ?? "",
+                ["count"] = 0
+            });
+        }
+
+        // First row is headers
+        var headers = rows[0];
+        var result = new JArray();
+
+        for (int i = 1; i < rows.Count; i++)
+        {
+            var obj = new JObject();
+            for (int j = 0; j < headers.Count; j++)
+            {
+                var key = !string.IsNullOrEmpty(headers[j]) ? headers[j] : $"Column{j + 1}";
+                var value = j < rows[i].Count ? rows[i][j] : "";
+                obj[key] = value;
+            }
+            result.Add(obj);
+        }
+
+        return OkResponse(new JObject
+        {
+            ["result"] = result,
+            ["sheetName"] = parsedSheetName ?? "",
+            ["count"] = result.Count
+        });
+    }
+
+    // --- XlsxToCsv ---
+
+    private async Task<HttpResponseMessage> HandleXlsxToCsv()
+    {
+        JObject body;
+        try { body = await ReadBody().ConfigureAwait(false); }
+        catch (JsonReaderException) { return ErrorResponse("Request body contains invalid JSON."); }
+
+        if (body == null) return ErrorResponse("Request body is missing or empty.");
+
+        var fileContent = (string)body["fileContent"];
+        if (string.IsNullOrEmpty(fileContent)) return ErrorResponse("'fileContent' is required.");
+
+        var sheetName = (string)body["sheetName"];
+        var delimiter = ((string)body["delimiter"] ?? ",")[0];
+
+        byte[] fileBytes;
+        try
+        {
+            fileBytes = Convert.FromBase64String(fileContent);
+        }
+        catch (FormatException)
+        {
+            return ErrorResponse("'fileContent' must be valid base64.");
+        }
+
+        string parsedSheetName;
+        List<List<string>> rows;
+        try
+        {
+            rows = ParseXlsxSheet(fileBytes, sheetName, out parsedSheetName);
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse($"Failed to parse XLSX file: {ex.Message}");
+        }
+
+        var sb = new System.Text.StringBuilder();
+        int rowCount = 0;
+        foreach (var row in rows)
+        {
+            sb.AppendLine(string.Join(delimiter.ToString(),
+                row.Select(v => EscapeCsvField(v, delimiter))));
+            rowCount++;
+        }
+
+        // Subtract header row from count
+        if (rowCount > 0) rowCount--;
+
+        return OkResponse(new JObject
+        {
+            ["result"] = sb.ToString().TrimEnd(),
+            ["sheetName"] = parsedSheetName ?? "",
+            ["rowCount"] = rowCount
+        });
+    }
+}

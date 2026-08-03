@@ -1,0 +1,19 @@
+{
+  "properties": {
+    "iconBrandColor": "#4B53BC",
+    "connectionParameters": {},
+    "capabilities": [],
+    "scriptOperations": [
+      "CsvToJson",
+      "JsonToCsv",
+      "ParseCsvRow",
+      "XlsxToJson",
+      "XlsxToCsv"
+    ],
+    "publisher": "Matt Berg",
+    "stackOwner": "Matt's Toolbox",
+    "policyTemplateInstances": [],
+    "iconUri": "https://content.powerapps.com/resource/makerx/static/pauto/images/designeroperations/dataoperationfilter.c4745d84.png",
+    "iconUriDark": "https://content.powerapps.com/resource/makerx/static/pauto/images/designeroperations/dataoperationfilter.c4745d84.png"
+  }
+}

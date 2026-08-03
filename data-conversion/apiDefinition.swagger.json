@@ -1,0 +1,425 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Data Conversion",
+    "description": "A utility connector for data conversion operations. Convert CSV to JSON, JSON to CSV, and parse XLSX files.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "Matt Berg"
+    }
+  },
+  "host": "data-converter.connector.local",
+  "basePath": "/",
+  "schemes": ["https"],
+  "consumes": ["application/json"],
+  "produces": ["application/json"],
+  "x-ms-connector-metadata": [
+    {
+      "propertyName": "Website",
+      "propertyValue": "https://learn.microsoft.com/power-platform/"
+    },
+    {
+      "propertyName": "Privacy policy",
+      "propertyValue": "https://privacy.microsoft.com/"
+    },
+    {
+      "propertyName": "Categories",
+      "propertyValue": "Matt's Toolbox"
+    }
+  ],
+  "paths": {
+    "/csv/toJson": {
+      "post": {
+        "operationId": "CsvToJson",
+        "summary": "Convert CSV to JSON",
+        "description": "Parses a CSV string into a JSON array of objects using the first row as property names.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["csv"],
+              "properties": {
+                "csv": {
+                  "type": "string",
+                  "x-ms-summary": "CSV",
+                  "description": "The CSV content to parse.",
+                  "x-ms-visibility": "important"
+                },
+                "delimiter": {
+                  "type": "string",
+                  "x-ms-summary": "Delimiter",
+                  "description": "The column delimiter. Defaults to comma.",
+                  "default": ",",
+                  "x-ms-visibility": "advanced"
+                },
+                "hasHeaders": {
+                  "type": "boolean",
+                  "x-ms-summary": "Has Headers",
+                  "description": "Whether the first row contains column headers. Defaults to true.",
+                  "default": true,
+                  "x-ms-visibility": "advanced"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The parsed JSON result.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "array",
+                  "x-ms-summary": "Result",
+                  "description": "The JSON array of parsed rows.",
+                  "items": {}
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "x-ms-summary": "Count",
+                  "description": "The number of rows parsed."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/json/toCsv": {
+      "post": {
+        "operationId": "JsonToCsv",
+        "summary": "Convert JSON to CSV",
+        "description": "Converts a JSON array of objects into a CSV string.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["data"],
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "x-ms-summary": "Data",
+                  "description": "The JSON array of objects to convert to CSV.",
+                  "items": {},
+                  "x-ms-visibility": "important"
+                },
+                "delimiter": {
+                  "type": "string",
+                  "x-ms-summary": "Delimiter",
+                  "description": "The column delimiter. Defaults to comma.",
+                  "default": ",",
+                  "x-ms-visibility": "advanced"
+                },
+                "includeHeaders": {
+                  "type": "boolean",
+                  "x-ms-summary": "Include Headers",
+                  "description": "Whether to include a header row. Defaults to true.",
+                  "default": true,
+                  "x-ms-visibility": "advanced"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The CSV result.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "string",
+                  "x-ms-summary": "CSV",
+                  "description": "The CSV string output."
+                },
+                "rowCount": {
+                  "type": "integer",
+                  "format": "int32",
+                  "x-ms-summary": "Row Count",
+                  "description": "The number of data rows in the CSV."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/csv/parseRow": {
+      "post": {
+        "operationId": "ParseCsvRow",
+        "summary": "Parse a CSV row",
+        "description": "Parses a single CSV row into an array of values, respecting quoted fields.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["row"],
+              "properties": {
+                "row": {
+                  "type": "string",
+                  "x-ms-summary": "Row",
+                  "description": "The CSV row to parse.",
+                  "x-ms-visibility": "important"
+                },
+                "delimiter": {
+                  "type": "string",
+                  "x-ms-summary": "Delimiter",
+                  "description": "The column delimiter. Defaults to comma.",
+                  "default": ",",
+                  "x-ms-visibility": "advanced"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The parsed row values.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "values": {
+                  "type": "array",
+                  "x-ms-summary": "Values",
+                  "description": "The parsed field values from the row.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "x-ms-summary": "Count",
+                  "description": "The number of fields in the row."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/xlsx/toJson": {
+      "post": {
+        "operationId": "XlsxToJson",
+        "summary": "Convert XLSX to JSON",
+        "description": "Parses a base64-encoded XLSX file into a JSON array of objects using the first row as property names.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["fileContent"],
+              "properties": {
+                "fileContent": {
+                  "type": "string",
+                  "format": "byte",
+                  "x-ms-summary": "File Content",
+                  "description": "The base64-encoded XLSX file content.",
+                  "x-ms-visibility": "important"
+                },
+                "sheetName": {
+                  "type": "string",
+                  "x-ms-summary": "Sheet Name",
+                  "description": "The name of the worksheet to parse. Defaults to the first sheet.",
+                  "x-ms-visibility": "advanced"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The parsed JSON result.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "array",
+                  "x-ms-summary": "Result",
+                  "description": "The JSON array of parsed rows.",
+                  "items": {}
+                },
+                "sheetName": {
+                  "type": "string",
+                  "x-ms-summary": "Sheet Name",
+                  "description": "The name of the worksheet that was parsed."
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "x-ms-summary": "Count",
+                  "description": "The number of rows parsed."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/xlsx/toCsv": {
+      "post": {
+        "operationId": "XlsxToCsv",
+        "summary": "Convert XLSX to CSV",
+        "description": "Parses a base64-encoded XLSX file and converts it to a CSV string.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": ["fileContent"],
+              "properties": {
+                "fileContent": {
+                  "type": "string",
+                  "format": "byte",
+                  "x-ms-summary": "File Content",
+                  "description": "The base64-encoded XLSX file content.",
+                  "x-ms-visibility": "important"
+                },
+                "sheetName": {
+                  "type": "string",
+                  "x-ms-summary": "Sheet Name",
+                  "description": "The name of the worksheet to parse. Defaults to the first sheet.",
+                  "x-ms-visibility": "advanced"
+                },
+                "delimiter": {
+                  "type": "string",
+                  "x-ms-summary": "Delimiter",
+                  "description": "The column delimiter. Defaults to comma.",
+                  "default": ",",
+                  "x-ms-visibility": "advanced"
+                }
+              }
+            },
+            "x-ms-summary": "Request Body",
+            "x-ms-visibility": "important"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The CSV result.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "string",
+                  "x-ms-summary": "CSV",
+                  "description": "The CSV string output."
+                },
+                "sheetName": {
+                  "type": "string",
+                  "x-ms-summary": "Sheet Name",
+                  "description": "The name of the worksheet that was parsed."
+                },
+                "rowCount": {
+                  "type": "integer",
+                  "format": "int32",
+                  "x-ms-summary": "Row Count",
+                  "description": "The number of data rows in the CSV."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error occurred.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Error",
+                  "description": "The error message describing what went wrong."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {},
+  "parameters": {},
+  "responses": {},
+  "securityDefinitions": {},
+  "security": [],
+  "tags": []
+}
