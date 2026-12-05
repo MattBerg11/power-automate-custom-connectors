@@ -14,7 +14,7 @@ argument-hint: "ConnectorName TargetAPIBaseUrl (e.g., my-weather-api https://api
 ## Procedure
 
 ### New Connector Scaffold
-1. Create folder under `custom-connectors/{connector-name}/` (kebab-case)
+1. Create a top-level folder `{connector-name}/` (kebab-case) next to `data-utilities/`
 2. Generate `apiDefinition.swagger.json`:
    - OpenAPI 2.0 format with `swagger: "2.0"`
    - Set `host`, `basePath`, `schemes: ["https"]`
@@ -40,6 +40,11 @@ argument-hint: "ConnectorName TargetAPIBaseUrl (e.g., my-weather-api https://api
 4. Define request body schema (if POST/PUT/PATCH)
 5. Define complete response schema
 
-### Deployment
-1. `pac connector create --api-definition-file apiDefinition.swagger.json --api-properties-file apiProperties.json`
-2. `pac connector update --connector-id {id} --api-definition-file apiDefinition.swagger.json`
+### Custom code (script.csx)
+1. Class must be `public class Script : ScriptBase`; only the platform's allowed namespaces work
+2. List the operations it handles in `scriptOperations` in `apiProperties.json`
+3. Add a `test-cases.json` with at least one case per operation (format in the root README)
+
+### Check and deploy
+1. `dotnet run --project tests/ConnectorTests` (compiles the script and runs test cases)
+2. `./scripts/deploy.ps1 -Solution <solution unique name> -WhatIf`, then without `-WhatIf`

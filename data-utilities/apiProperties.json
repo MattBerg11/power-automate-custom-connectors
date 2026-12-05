@@ -16,10 +16,6 @@
       "DeepMerge",
       "JsonToQueryString"
     ],
-    "publisher": "Matt Berg",
-    "stackOwner": "Matt's Toolbox",
-    "policyTemplateInstances": [],
-    "iconUri": "https://github.com/MattBerg11/power-automate-custom-connectors/blob/main/assets/icon.png",
-    "iconUriDark": "https://github.com/MattBerg11/power-automate-custom-connectors/blob/main/assets/icon.png"
+    "policyTemplateInstances": []
   }
 }

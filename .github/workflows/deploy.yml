@@ -1,0 +1,65 @@
+name: Deploy
+
+# Manual only: Actions > Deploy > Run workflow.
+# One-time setup (app registration, GitHub environment variables) is in the README.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub environment to deploy to (its variables point at a Power Platform environment)
+        type: environment
+        required: true
+      connector:
+        description: Connector folder(s), comma-separated. Leave blank for all.
+        required: false
+      what_if:
+        description: Preview only, change nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # lets pac sign in with GitHub's OIDC token, so there's no client secret to store or rotate
+
+jobs:
+  validate:
+    uses: ./.github/workflows/validate.yml
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    concurrency: deploy-${{ inputs.environment }}
+    env:
+      PP_TENANT_ID: ${{ vars.PP_TENANT_ID }}
+      PP_CLIENT_ID: ${{ vars.PP_CLIENT_ID }}
+      PP_ENVIRONMENT_URL: ${{ vars.PP_ENVIRONMENT_URL }}
+      PP_SOLUTION: ${{ vars.PP_SOLUTION }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install pac
+        run: |
+          dotnet tool install --global Microsoft.PowerApps.CLI.Tool
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Sign in to Power Platform
+        run: |
+          for v in PP_TENANT_ID PP_CLIENT_ID PP_ENVIRONMENT_URL PP_SOLUTION; do
+            if [ -z "${!v}" ]; then echo "::error::Variable $v isn't set on the '${{ inputs.environment }}' environment"; exit 1; fi
+          done
+          pac auth create --githubFederated --tenant "$PP_TENANT_ID" --applicationId "$PP_CLIENT_ID" --environment "$PP_ENVIRONMENT_URL"
+
+      - name: Deploy connectors
+        shell: pwsh
+        env:
+          CONNECTOR: ${{ inputs.connector }}
+          WHAT_IF: ${{ inputs.what_if }}
+        run: |
+          $params = @{ Solution = $env:PP_SOLUTION }
+          if ($env:CONNECTOR) { $params.Connector = $env:CONNECTOR -split '\s*,\s*' }
+          if ($env:WHAT_IF -eq 'true') { $params.WhatIf = $true }
+          ./scripts/deploy.ps1 @params

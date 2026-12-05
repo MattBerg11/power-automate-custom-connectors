@@ -1,0 +1,292 @@
+[
+  {
+    "name": "CsvToJson: headers, quoted field with comma",
+    "operationId": "CsvToJson",
+    "body": {
+      "csv": "name,city\r\n\"Smith, J\",Oslo\r\nAda,London"
+    },
+    "expect": {
+      "count": 2,
+      "result": [
+        {
+          "name": "Smith, J",
+          "city": "Oslo"
+        },
+        {
+          "name": "Ada",
+          "city": "London"
+        }
+      ]
+    }
+  },
+  {
+    "name": "CsvToJson: tab delimiter typed as \\t",
+    "operationId": "CsvToJson",
+    "body": {
+      "csv": "a\tb\n1\t2",
+      "delimiter": "\\t"
+    },
+    "expect": {
+      "result": [
+        {
+          "a": "1",
+          "b": "2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "CsvToJson: missing csv is a 400",
+    "operationId": "CsvToJson",
+    "body": {},
+    "status": 400
+  },
+  {
+    "name": "JsonToCsv: escapes commas and quotes",
+    "operationId": "JsonToCsv",
+    "body": {
+      "data": [
+        {
+          "name": "Smith, J",
+          "note": "says \"hi\""
+        },
+        {
+          "name": "Ada"
+        }
+      ]
+    },
+    "expect": {
+      "rowCount": 2,
+      "result": "name,note\n\"Smith, J\",\"says \"\"hi\"\"\"\nAda,"
+    }
+  },
+  {
+    "name": "JsonToCsv: keeps an empty last field with tab delimiter",
+    "operationId": "JsonToCsv",
+    "body": {
+      "data": [
+        {
+          "a": "1",
+          "b": ""
+        }
+      ],
+      "delimiter": "\\t",
+      "includeHeaders": false
+    },
+    "expect": {
+      "rowCount": 1,
+      "result": "1\t"
+    }
+  },
+  {
+    "name": "ParseCsvRow: semicolon delimiter",
+    "operationId": "ParseCsvRow",
+    "body": {
+      "row": "a;\"b;c\";d",
+      "delimiter": ";"
+    },
+    "expect": {
+      "count": 3,
+      "values": [
+        "a",
+        "b;c",
+        "d"
+      ]
+    }
+  },
+  {
+    "name": "XlsxToJson: first sheet, shared strings and numbers",
+    "operationId": "XlsxToJson",
+    "body": {
+      "fileContent": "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"
+    },
+    "expect": {
+      "sheetName": "People",
+      "count": 2,
+      "result": [
+        {
+          "Name": "Ada",
+          "Age": "36"
+        },
+        {
+          "Name": "Smith, J",
+          "Age": "41"
+        }
+      ]
+    }
+  },
+  {
+    "name": "XlsxToJson: accepts a file content object",
+    "operationId": "XlsxToJson",
+    "body": {
+      "fileContent": {
+        "$content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "$content": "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"
+      }
+    },
+    "expect": {
+      "count": 2
+    }
+  },
+  {
+    "name": "XlsxToJson: bad base64 is a 400",
+    "operationId": "XlsxToJson",
+    "body": {
+      "fileContent": "not base64!"
+    },
+    "status": 400
+  },
+  {
+    "name": "XlsxToCsv: named sheet",
+    "operationId": "XlsxToCsv",
+    "body": {
+      "fileContent": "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",
+      "sheetName": "people"
+    },
+    "expect": {
+      "sheetName": "People",
+      "rowCount": 2,
+      "result": "Name,Age\nAda,36\n\"Smith, J\",41"
+    }
+  },
+  {
+    "name": "UnionArrays: concatenates in order",
+    "operationId": "UnionArrays",
+    "body": {
+      "arrays": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        []
+      ]
+    },
+    "expect": {
+      "count": 4,
+      "result": [
+        1,
+        2,
+        2,
+        3
+      ]
+    }
+  },
+  {
+    "name": "FlattenJson: nested objects and arrays",
+    "operationId": "FlattenJson",
+    "body": {
+      "object": {
+        "a": {
+          "b": 1,
+          "c": [
+            10,
+            20
+          ]
+        }
+      },
+      "separator": "_"
+    },
+    "expect": {
+      "result": {
+        "a_b": 1,
+        "a_c_0": 10,
+        "a_c_1": 20
+      }
+    }
+  },
+  {
+    "name": "PickProperties: keeps only listed keys",
+    "operationId": "PickProperties",
+    "body": {
+      "object": {
+        "a": 1,
+        "b": 2,
+        "c": 3
+      },
+      "properties": [
+        "a",
+        "c",
+        "missing"
+      ]
+    },
+    "expect": {
+      "result": {
+        "a": 1,
+        "c": 3
+      }
+    }
+  },
+  {
+    "name": "OmitProperties: drops listed keys",
+    "operationId": "OmitProperties",
+    "body": {
+      "object": {
+        "a": 1,
+        "b": 2,
+        "c": 3
+      },
+      "properties": [
+        "b"
+      ]
+    },
+    "expect": {
+      "result": {
+        "a": 1,
+        "c": 3
+      }
+    }
+  },
+  {
+    "name": "DeepMerge: merges nested objects, source wins",
+    "operationId": "DeepMerge",
+    "body": {
+      "target": {
+        "a": 1,
+        "n": {
+          "x": 1,
+          "y": 1
+        }
+      },
+      "source": {
+        "b": 2,
+        "n": {
+          "y": 2
+        }
+      }
+    },
+    "expect": {
+      "result": {
+        "a": 1,
+        "n": {
+          "x": 1,
+          "y": 2
+        },
+        "b": 2
+      }
+    }
+  },
+  {
+    "name": "JsonToQueryString: encodes keys and values",
+    "operationId": "JsonToQueryString",
+    "body": {
+      "object": {
+        "q": "a b&c",
+        "page": 2,
+        "empty": null
+      }
+    },
+    "expect": {
+      "result": "q=a%20b%26c&page=2&empty="
+    }
+  },
+  {
+    "name": "Unknown operation is a 400",
+    "operationId": "NotAnOperation",
+    "body": {},
+    "status": 400
+  }
+]

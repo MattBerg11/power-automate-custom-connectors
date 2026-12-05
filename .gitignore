@@ -1,2 +1,6 @@
-# Local connector deployment state
+# Local secrets / settings
 .env
+
+# .NET build output (tests/)
+bin/
+obj/

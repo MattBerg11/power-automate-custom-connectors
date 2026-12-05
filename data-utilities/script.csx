@@ -2,7 +2,36 @@ public class Script : ScriptBase
 {
     public override async Task<HttpResponseMessage> ExecuteAsync()
     {
-        switch (this.Context.OperationId)
+        try
+        {
+            return await Dispatch(GetOperationId()).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // Without this, the platform turns any exception into an opaque 500.
+            return ErrorResponse($"{this.Context.OperationId} failed: {ex.Message}");
+        }
+    }
+
+    // Known platform issue: in some regions OperationId arrives base64-encoded.
+    // https://learn.microsoft.com/connectors/custom-connectors/write-code#general-known-issues-and-limitations
+    private string GetOperationId()
+    {
+        var operationId = this.Context.OperationId;
+        try
+        {
+            var decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(operationId));
+            if (decoded.All(char.IsLetterOrDigit)) return decoded;
+        }
+        catch (FormatException)
+        {
+        }
+        return operationId;
+    }
+
+    private async Task<HttpResponseMessage> Dispatch(string operationId)
+    {
+        switch (operationId)
         {
             case "CsvToJson":
                 return await HandleCsvToJson().ConfigureAwait(false);
@@ -27,8 +56,25 @@ public class Script : ScriptBase
             case "JsonToQueryString":
                 return await HandleJsonToQueryString().ConfigureAwait(false);
             default:
-                return ErrorResponse($"Unknown operation: {this.Context.OperationId}");
+                return ErrorResponse($"Unknown operation: {operationId}");
         }
+    }
+
+    // Empty means comma. Accepts a literal "\t" (what you get typing it in the flow designer) as tab.
+    private char GetDelimiter(JObject body)
+    {
+        var value = (string)body["delimiter"];
+        if (string.IsNullOrEmpty(value)) return ',';
+        if (value == "\\t") return '\t';
+        return value[0];
+    }
+
+    // Accepts a base64 string, or a file content object ({"$content": "..."}) passed straight from another action.
+    private string GetFileContent(JObject body)
+    {
+        var token = body["fileContent"];
+        if (token is JObject fileObject) return (string)fileObject["$content"];
+        return (string)token;
     }
 
     private async Task<JObject> ReadBody()
@@ -181,7 +227,7 @@ public class Script : ScriptBase
         var csv = (string)body["csv"];
         if (string.IsNullOrEmpty(csv)) return ErrorResponse("'csv' is required.");
 
-        var delimiter = ((string)body["delimiter"] ?? ",")[0];
+        var delimiter = GetDelimiter(body);
         var hasHeaders = body["hasHeaders"]?.Value<bool>() ?? true;
 
         var lines = SplitCsvLines(csv);
@@ -238,7 +284,7 @@ public class Script : ScriptBase
         var data = body["data"] as JArray;
         if (data == null || data.Count == 0) return ErrorResponse("'data' is required and must be a non-empty array.");
 
-        var delimiter = ((string)body["delimiter"] ?? ",")[0];
+        var delimiter = GetDelimiter(body);
         var includeHeaders = body["includeHeaders"]?.Value<bool>() ?? true;
 
         // Collect all unique property names across all objects
@@ -258,11 +304,13 @@ public class Script : ScriptBase
             }
         }
 
-        var sb = new System.Text.StringBuilder();
+        // Joined with "\n" (not AppendLine) so output doesn't depend on the host OS,
+        // and an empty last field isn't lost to TrimEnd.
+        var lines = new List<string>();
 
         if (includeHeaders && allKeys.Count > 0)
         {
-            sb.AppendLine(string.Join(delimiter.ToString(),
+            lines.Add(string.Join(delimiter.ToString(),
                 allKeys.Select(k => EscapeCsvField(k, delimiter))));
         }
 
@@ -278,7 +326,7 @@ public class Script : ScriptBase
                         ? ""
                         : val.ToString();
                 });
-                sb.AppendLine(string.Join(delimiter.ToString(),
+                lines.Add(string.Join(delimiter.ToString(),
                     values.Select(v => EscapeCsvField(v, delimiter))));
                 rowCount++;
             }
@@ -286,7 +334,7 @@ public class Script : ScriptBase
 
         return OkResponse(new JObject
         {
-            ["result"] = sb.ToString().TrimEnd(),
+            ["result"] = string.Join("\n", lines),
             ["rowCount"] = rowCount
         });
     }
@@ -304,7 +352,7 @@ public class Script : ScriptBase
         var row = (string)body["row"];
         if (row == null) return ErrorResponse("'row' is required.");
 
-        var delimiter = ((string)body["delimiter"] ?? ",")[0];
+        var delimiter = GetDelimiter(body);
         var fields = ParseCsvLine(row, delimiter);
 
         var values = new JArray();
@@ -383,7 +431,9 @@ public class Script : ScriptBase
                                     (string)e.Attribute("Id") == rId);
                                 if (rel != null)
                                 {
-                                    sheetPath = "xl/" + (string)rel.Attribute("Target");
+                                    // Target is usually relative to xl/, but some tools write an absolute "/xl/..." path.
+                                    var target = (string)rel.Attribute("Target");
+                                    sheetPath = target.StartsWith("/") ? target.TrimStart('/') : "xl/" + target;
                                 }
                             }
                         }
@@ -486,7 +536,7 @@ public class Script : ScriptBase
 
         if (body == null) return ErrorResponse("Request body is missing or empty.");
 
-        var fileContent = (string)body["fileContent"];
+        var fileContent = GetFileContent(body);
         if (string.IsNullOrEmpty(fileContent)) return ErrorResponse("'fileContent' is required.");
 
         var sheetName = (string)body["sheetName"];
@@ -556,11 +606,11 @@ public class Script : ScriptBase
 
         if (body == null) return ErrorResponse("Request body is missing or empty.");
 
-        var fileContent = (string)body["fileContent"];
+        var fileContent = GetFileContent(body);
         if (string.IsNullOrEmpty(fileContent)) return ErrorResponse("'fileContent' is required.");
 
         var sheetName = (string)body["sheetName"];
-        var delimiter = ((string)body["delimiter"] ?? ",")[0];
+        var delimiter = GetDelimiter(body);
 
         byte[] fileBytes;
         try
@@ -583,21 +633,16 @@ public class Script : ScriptBase
             return ErrorResponse($"Failed to parse XLSX file: {ex.Message}");
         }
 
-        var sb = new System.Text.StringBuilder();
-        int rowCount = 0;
-        foreach (var row in rows)
-        {
-            sb.AppendLine(string.Join(delimiter.ToString(),
-                row.Select(v => EscapeCsvField(v, delimiter))));
-            rowCount++;
-        }
+        var lines = rows
+            .Select(row => string.Join(delimiter.ToString(), row.Select(v => EscapeCsvField(v, delimiter))))
+            .ToList();
 
-        // Subtract header row from count
-        if (rowCount > 0) rowCount--;
+        // Header row isn't counted
+        int rowCount = Math.Max(lines.Count - 1, 0);
 
         return OkResponse(new JObject
         {
-            ["result"] = sb.ToString().TrimEnd(),
+            ["result"] = string.Join("\n", lines),
             ["sheetName"] = parsedSheetName ?? "",
             ["rowCount"] = rowCount
         });
@@ -828,3 +873,4 @@ public class Script : ScriptBase
             ["result"] = string.Join("&", parts)
         });
     }
+}

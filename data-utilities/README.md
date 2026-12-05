@@ -26,3 +26,12 @@ A comprehensive utility connector for data conversion and manipulation in Power 
 | OmitProperties    | POST   | /omit        | Omit properties from object  |
 | DeepMerge         | POST   | /merge       | Deep merge objects           |
 | JsonToQueryString | POST   | /querystring | Convert JSON to query string |
+
+## Notes
+
+- **Delimiter**: any single character. Blank means comma. Type `\t` for tab.
+- **File Content** (XLSX operations): a base64 string, or the file content output of another action (e.g. SharePoint "Get file content") passed straight in.
+- **CSV output** uses `\n` line endings.
+- **UnionArrays** concatenates in order and keeps duplicates.
+- **Errors** come back as a 400 with `{ "error": "..." }`.
+- Examples of every operation: [test-cases.json](test-cases.json)
